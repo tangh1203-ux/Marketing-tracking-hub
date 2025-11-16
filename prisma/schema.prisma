@@ -1,0 +1,118 @@
+// Prisma schema for Marketing Campaign Tracking System
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Marketing Campaign Model
+model Campaign {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  source      String   // e.g., "google_ads", "facebook", "instagram", "linkedin"
+  medium      String   // e.g., "cpc", "social", "email", "display"
+  startDate   DateTime
+  endDate     DateTime?
+  budget      Float    // Total campaign budget
+  status      String   @default("active") // active, paused, completed
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  events      TrackingEvent[]
+  conversions Conversion[]
+  metrics     CampaignMetrics?
+
+  @@index([source])
+  @@index([status])
+  @@index([startDate])
+}
+
+// Tracking Event Model - Captures all user interactions
+model TrackingEvent {
+  id            String   @id @default(uuid())
+  campaignId    String
+  eventType     String   // click, impression, page_view, signup_initiated, etc.
+  userId        String?  // Optional user identifier
+  sessionId     String   // Session tracking
+  timestamp     DateTime @default(now())
+
+  // UTM Parameters
+  utmSource     String?
+  utmMedium     String?
+  utmCampaign   String?
+  utmTerm       String?
+  utmContent    String?
+
+  // Additional data
+  metadata      Json?    // Flexible field for additional tracking data
+  ipAddress     String?
+  userAgent     String?
+  referrer      String?
+
+  campaign      Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+  @@index([eventType])
+  @@index([timestamp])
+  @@index([userId])
+}
+
+// Conversion Model - Tracks successful conversions (signups)
+model Conversion {
+  id              String   @id @default(uuid())
+  campaignId      String
+  userId          String   @unique // User who converted
+  conversionType  String   @default("signup") // signup, purchase, trial, etc.
+  conversionValue Float?   // Revenue or value associated with conversion
+  timestamp       DateTime @default(now())
+
+  // Journey tracking
+  firstTouchCampaignId String? // First campaign that touched the user
+  touchpoints     Int     @default(1) // Number of interactions before conversion
+
+  metadata        Json?   // Additional conversion data
+
+  campaign        Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+  @@index([timestamp])
+  @@index([userId])
+}
+
+// Campaign Metrics Model - Pre-calculated metrics for performance
+model CampaignMetrics {
+  id                    String   @id @default(uuid())
+  campaignId            String   @unique
+
+  // Traffic Metrics
+  impressions           Int      @default(0)
+  clicks                Int      @default(0)
+  uniqueVisitors        Int      @default(0)
+
+  // Conversion Metrics
+  signups               Int      @default(0)
+  conversions           Int      @default(0)
+  conversionRate        Float    @default(0.0) // signups / clicks
+
+  // Financial Metrics
+  totalSpend            Float    @default(0.0)
+  totalRevenue          Float    @default(0.0)
+  cac                   Float    @default(0.0) // Customer Acquisition Cost
+  roas                  Float    @default(0.0) // Return on Ad Spend
+  cpc                   Float    @default(0.0) // Cost Per Click
+  cpm                   Float    @default(0.0) // Cost Per Mille (1000 impressions)
+
+  // Time tracking
+  lastCalculated        DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  campaign              Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+}
